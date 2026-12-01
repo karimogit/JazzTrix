@@ -1350,12 +1350,13 @@ bool home_parse_calendar(const char *ics, size_t len, home_calendar_t *out, int6
     summary[0] = 0;
     char line[1024];
     int line_rc;
-    while ((line_rc = ics_line(&p, end, line, sizeof line)) > 0) {
-        if (!strcmp(line, "BEGIN:VCALENDAR")) {
+    while ((line_rc = ics_line(&p, end, line, sizeof line)) != 0) {
+        bool overflow = line_rc < 0;
+        if (!overflow && !strcmp(line, "BEGIN:VCALENDAR")) {
             calendar = true;
             continue;
         }
-        if (!strcmp(line, "BEGIN:VEVENT")) {
+        if (!overflow && !strcmp(line, "BEGIN:VEVENT")) {
             in = true;
             cancelled = false;
             all_day = false;
@@ -1366,23 +1367,32 @@ bool home_parse_calendar(const char *ics, size_t len, home_calendar_t *out, int6
         }
         if (!in)
             continue;
-        if (!strcmp(line, "END:VEVENT")) {
+        if (!overflow && !strcmp(line, "END:VEVENT")) {
             if (!cancelled && have)
                 calendar_consider(out, start, all_day, summary, now);
             in = false;
             continue;
         }
-        if (!strncmp(line, "STATUS", 6) && strstr(line, "CANCELLED")) {
-            cancelled = true;
+        if (!strncmp(line, "STATUS", 6) && (line[6] == ':' || line[6] == ';')) {
+            if (overflow)
+                return fail(error, "Calendar line too long");
+            if (strstr(line, "CANCELLED"))
+                cancelled = true;
             continue;
         }
-        if (!strncmp(line, "SUMMARY", 7)) {
+        if (!strncmp(line, "SUMMARY", 7) && (line[7] == ':' || line[7] == ';')) {
             const char *colon = strchr(line, ':');
-            if (colon)
-                ics_unescape(colon + 1, summary, sizeof summary);
+            if (!colon) {
+                if (overflow)
+                    return fail(error, "Calendar line too long");
+                continue;
+            }
+            ics_unescape(colon + 1, summary, sizeof summary);
             continue;
         }
-        if (!strncmp(line, "DTSTART", 7)) {
+        if (!strncmp(line, "DTSTART", 7) && (line[7] == ':' || line[7] == ';')) {
+            if (overflow)
+                return fail(error, "Calendar line too long");
             const char *colon = strchr(line, ':');
             if (!colon || !colon[1])
                 continue;
@@ -1409,8 +1419,6 @@ bool home_parse_calendar(const char *ics, size_t len, home_calendar_t *out, int6
             }
         }
     }
-    if (line_rc < 0)
-        return fail(error, "Calendar line too long");
     if (!calendar)
         return fail(error, "Not a calendar");
     out->meta.valid = true;

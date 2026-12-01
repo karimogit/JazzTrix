@@ -951,8 +951,8 @@ static void jazz_task_fn(void *unused)
         int tries = jazztrix_radio_count();
         station_bump = false;
         if (tries <= 0) {
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            continue;
+            ESP_LOGW(TAG, "No radio stations configured; stopping jazz");
+            break;
         }
         if (station_idx < 0 || station_idx >= tries)
             station_idx = 0;
@@ -1069,6 +1069,10 @@ void home_jazz_toggle(void)
     if (jazz_run) {
         jazz_run = false;
         ESP_LOGI(TAG, "Jazz stopping");
+        return;
+    }
+    if (jazztrix_radio_count() <= 0) {
+        ESP_LOGW(TAG, "No radio stations configured; jazz not started");
         return;
     }
     jazz_run = true;

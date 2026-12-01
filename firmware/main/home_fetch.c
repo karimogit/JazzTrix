@@ -763,20 +763,10 @@ static esp_err_t fetch_scoped(const char *initial, const home_source_meta_t *old
 static esp_err_t fetch(const char *initial, const home_source_meta_t *old, headers_t *h,
                        char **text, size_t *size)
 {
-    /* Feed and calendar stay on the host the user saved. An absolute redirect
-     * to anywhere else is refused. Air and geocoding pass their own lock. */
-    char host[254];
-    if (!initial || strncmp(initial, "https://", 8))
-        return ESP_ERR_INVALID_ARG;
-    const char *s = initial + 8, *p = s;
-    while (*p && *p != '/' && *p != '?')
-        p++;
-    size_t n = (size_t)(p - s);
-    if (n == 0 || n >= sizeof host)
-        return ESP_ERR_INVALID_ARG;
-    memcpy(host, s, n);
-    host[n] = 0;
-    return fetch_scoped(initial, old, h, text, size, host);
+    /* User-configured feeds and calendars may redirect across canonical or CDN
+     * hosts; endpoint() enforces HTTPS and public_ip() on every hop. Fixed APIs
+     * (weather, air, geocoding, location) pass an explicit host_lock. */
+    return fetch_scoped(initial, old, h, text, size, NULL);
 }
 esp_err_t home_fetch_location(char **json, size_t *size)
 {
@@ -1065,7 +1055,7 @@ esp_err_t home_fetch_weather(const home_config_t *c, home_weather_t *w, int64_t 
     headers_t h = {0};
     char *body = NULL;
     size_t size = 0;
-    esp_err_t e = fetch(url, &validators, &h, &body, &size);
+    esp_err_t e = fetch_scoped(url, &validators, &h, &body, &size, "api.met.no");
     if (e == ESP_OK && h.status == 304) {
         if (w->forecast_at < now) {
             failed(&w->meta, &h, now, "Forecast selection expired");

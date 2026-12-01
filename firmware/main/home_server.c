@@ -108,9 +108,13 @@ static bool origin_ok(httpd_req_t *r)
     if (httpd_req_get_hdr_value_len(r, "Origin")) {
         if (!header(r, "Origin", origin, sizeof(origin)))
             return false;
-        snprintf(expected, sizeof(expected), "http://%s", host);
-        if (strcmp(origin, expected))
-            return false;
+        snprintf(expected, sizeof(expected), "http://%s", clean);
+        if (strcmp(origin, expected)) {
+            char expected_port[128];
+            snprintf(expected_port, sizeof(expected_port), "http://%s", host);
+            if (!colon || strcmp(origin, expected_port))
+                return false;
+        }
     }
     return true;
 }
@@ -1031,6 +1035,7 @@ static esp_err_t api_inner(httpd_req_t *r)
         if (home_runtime.online && !setup_ap_host(host)) {
             home_runtime.setup = false;
             home_runtime.dirty = true;
+            home_runtime.force_show = true;
             home_runtime.request_id++;
         }
         home_unlock();
@@ -1063,6 +1068,7 @@ static esp_err_t api_inner(httpd_req_t *r)
         home_runtime.manual_id++;
         home_runtime.pending_screen = s;
         home_runtime.dirty = true;
+        home_runtime.force_show = true;
         home_runtime.request_id++;
         home_runtime.setup = false;
         home_runtime.manual_until =

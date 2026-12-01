@@ -457,21 +457,26 @@ esp_err_t home_panel_recover(void)
         return ESP_OK;
     if (panel_state == PANEL_NEW)
         return ESP_ERR_INVALID_STATE;
-    drop_rail();
     if (spi_outstanding) {
-        if (!panel_spi)
+        if (!panel_spi) {
+            drop_rail();
             return ESP_ERR_INVALID_STATE;
+        }
         spi_transaction_t *completed = NULL;
         esp_err_t err = spi_device_get_trans_result(panel_spi, &completed,
                                                     ticks_at_least_one(SPI_TIMEOUT_MS));
         if (err != ESP_OK || completed != &transaction) {
+            drop_rail();
             ESP_LOGE(TAG, "SPI transaction still outstanding; staying in FAULT");
             return err != ESP_OK ? err : ESP_ERR_INVALID_STATE;
         }
         spi_outstanding = false;
     }
-    if (rail_ready)
+    if (rail_ready) {
         gpio_set_level(PANEL_CS, 1);
+        gpio_set_level(PANEL_DC, 0);
+    }
+    drop_rail();
     panel_state = PANEL_OFF;
     ESP_LOGW(TAG, "Panel recovered; rail off, ready for another picture");
     return ESP_OK;

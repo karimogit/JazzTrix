@@ -753,7 +753,7 @@ void home_loop_step(void)
     /* A weather tick must not flash the paper in the middle of a song. Coffee and the
      * round button set force_show, and those still redraw. */
     bool hold_paper = home_desk_jazz() && !force && loop_have_hash && !setup && !info_open;
-    if (!setup && !info_open && dirty && !force && loop_have_hash && valid) {
+    if (!setup && !info_open && dirty && !force && !manual_request && loop_have_hash && valid) {
         if (home_desk_night_quiet(&local) || !home_desk_periodic_due(mono)) {
             dirty = false;
             home_lock();

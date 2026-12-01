@@ -6,6 +6,7 @@
 #include "home_config.h"
 #include "home_power.h"
 #include "home_wake.h"
+#include "home_ota.h"
 #include "jazztrix_product.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
@@ -786,5 +787,6 @@ void home_sources_task(void *unused)
         home_lock();
         home_runtime.source_active = false;
         home_unlock();
+        home_ota_auto_tick();
     }
 }

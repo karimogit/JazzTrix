@@ -1082,3 +1082,13 @@ void home_jazz_toggle(void)
     if (!jazz_task)
         jazz_run = false;
 }
+void home_radio_click(void) { home_jazz_click(); }
+void home_radio_stop_all(void)
+{
+    jazz_run = false;
+    click_left = 0;
+}
+bool home_radio_busy(void)
+{
+    return jazz_run || jazz_task != NULL || click_task != NULL || speaker_open;
+}

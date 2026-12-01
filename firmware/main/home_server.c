@@ -8,6 +8,7 @@
 #include "home_fetch.h"
 #include "home_places.h"
 #include "home_wake.h"
+#include "home_ota.h"
 #include "jazztrix_product.h"
 #include "jazztrix_settings.h"
 #include "esp_http_server.h"
@@ -844,6 +845,8 @@ static esp_err_t api_inner(httpd_req_t *r)
         }
         if (!strcmp(path, "/api/desk"))
             return json_send(r, jazztrix_settings_json());
+        if (!strcmp(path, "/api/update"))
+            return json_send(r, home_ota_status_json());
         if (!strcmp(path, "/api/frame"))
             return preview(r, NULL, true);
         if (!strcmp(path, "/api/share-frame"))
@@ -1156,6 +1159,22 @@ static esp_err_t api_inner(httpd_req_t *r)
         }
         httpd_resp_set_status(r, "202 Accepted");
         result = json_send(r, home_network_location_json());
+        goto done;
+    }
+    if (!strcmp(path, "/api/update")) {
+        cJSON *chk = cJSON_GetObjectItemCaseSensitive(j, "check");
+        cJSON *app = cJSON_GetObjectItemCaseSensitive(j, "apply");
+        bool do_check = cJSON_IsBool(chk) && cJSON_IsTrue(chk);
+        bool do_apply = cJSON_IsBool(app) && cJSON_IsTrue(app);
+        if (!only(j, "check", "apply") || (!do_check && !do_apply)) {
+            result = error(r, "400 Bad Request", "Expected check or apply");
+            goto done;
+        }
+        bool avail = false;
+        home_ota_check(&avail, NULL, 0, NULL, 0);
+        if (do_apply && avail)
+            home_ota_start(false);
+        result = json_send(r, home_ota_status_json());
         goto done;
     }
     if (!strcmp(path, "/api/unpair")) {

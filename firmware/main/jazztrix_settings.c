@@ -415,6 +415,7 @@ void jazztrix_settings_init(void)
         cached.reserved_pad[0] = 0;
     if (cached.haiku_pick > 30)
         cached.haiku_pick = 0;
+    cached.auto_update = cached.auto_update ? 1 : 0;
     if (cached.radio_count > JAZZTRIX_RADIO_MAX)
         cached.radio_count = JAZZTRIX_RADIO_MAX;
     for (int i = cached.radio_count; i < JAZZTRIX_RADIO_MAX; i++) {
@@ -452,6 +453,7 @@ esp_err_t jazztrix_settings_save(const jazztrix_settings_t *in)
     jazztrix_settings_t copy = *in;
     copy.magic = JAZZTRIX_SETTINGS_MAGIC;
     copy.struct_size = (uint16_t)sizeof copy;
+    copy.auto_update = copy.auto_update ? 1 : 0;
     if (copy.radio_count > JAZZTRIX_RADIO_MAX)
         copy.radio_count = JAZZTRIX_RADIO_MAX;
     for (int i = copy.radio_count; i < JAZZTRIX_RADIO_MAX; i++) {
@@ -528,6 +530,7 @@ void jazztrix_settings_apply_config(void)
 
 const char *jazztrix_nfc_label(void) { return cached.nfc_label[0] ? cached.nfc_label : "COFFEE"; }
 uint8_t jazztrix_paper_mode(void) { return cached.reserved_pad[0] > 2 ? 0 : cached.reserved_pad[0]; }
+bool jazztrix_auto_update(void) { return cached.auto_update != 0; }
 int jazztrix_radio_count(void)
 {
     return cached.radio_count > JAZZTRIX_RADIO_MAX ? JAZZTRIX_RADIO_MAX : cached.radio_count;
@@ -584,6 +587,7 @@ cJSON *jazztrix_settings_json(void)
     cJSON_AddNumberToObject(j, "forecast_style", s.forecast_style);
     cJSON_AddNumberToObject(j, "borders", s.borders);
     cJSON_AddNumberToObject(j, "haiku_pick", s.haiku_pick);
+    cJSON_AddBoolToObject(j, "auto_update", s.auto_update != 0);
     cJSON_AddItemToObject(j, "foot_order", u8_array(s.foot_order, JAZZTRIX_FOOT_SLOTS));
     cJSON_AddNumberToObject(j, "metric_visible", s.metric_visible);
     cJSON_AddNumberToObject(j, "block_visible", s.block_visible);
@@ -645,6 +649,8 @@ bool jazztrix_settings_decode(const char *json, size_t len, jazztrix_settings_t 
         s.unit_suffix = cJSON_IsTrue(v);
     if ((v = cJSON_GetObjectItem(j, "upper_titles")))
         s.upper_titles = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(j, "auto_update")))
+        s.auto_update = (cJSON_IsTrue(v) || (cJSON_IsNumber(v) && v->valueint != 0)) ? 1 : 0;
     if ((v = cJSON_GetObjectItem(j, "wind_unit")) && cJSON_IsNumber(v))
         s.wind_unit = (uint8_t)v->valueint;
     if ((v = cJSON_GetObjectItem(j, "theme_preset")) && cJSON_IsNumber(v))

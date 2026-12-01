@@ -1,0 +1,73 @@
+name: Release Firmware
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.0.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Build JazzTrix.bin with ESP-IDF 6.0
+        run: |
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "${{ github.workspace }}/firmware:/project" \
+            -w /project \
+            espressif/idf:release-v6.0 \
+            bash -lc "idf.py set-target esp32s3 && idf.py build"
+
+      - name: Verify JazzTrix.bin and compute checksum
+        id: bin
+        run: |
+          BIN="firmware/build/JazzTrix.bin"
+          test -f "$BIN"
+          SIZE=$(stat -c%s "$BIN")
+          MAX=$((0x3f0000))
+          echo "JazzTrix.bin size: ${SIZE} bytes (max ${MAX} bytes)"
+          test "$SIZE" -le "$MAX"
+          SHA=$(sha256sum "$BIN" | awk '{print $1}')
+          echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          SIZE: ${{ steps.bin.outputs.size }}
+          SHA: ${{ steps.bin.outputs.sha256 }}
+        run: |
+          VERSION="${TAG#v}"
+          NOTES=$(cat <<EOF
+          - **Asset:** \`JazzTrix.bin\` (${SIZE} bytes)
+          - **SHA-256:** \`${SHA}\`
+
+          ### Updating
+          - **Wi-Fi OTA:** Open Settings → **Firmware** → **Check for updates** → **Install update**, enable **Auto-update daily**, or triple-tap the round button on the device.
+          - **USB fallback:** \`esptool --chip esp32s3 --baud 460800 write-flash 0x20000 JazzTrix.bin\`
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" firmware/build/JazzTrix.bin --clobber
+          else
+            gh release create "$TAG" firmware/build/JazzTrix.bin \
+              --title "JazzTrix ${VERSION}" \
+              --notes "$NOTES" \
+              --generate-notes
+          fi

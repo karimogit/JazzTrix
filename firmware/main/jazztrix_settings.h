@@ -91,6 +91,7 @@ typedef struct {
     uint8_t reserved_haiku[3];
     uint8_t foot_order[JAZZTRIX_FOOT_SLOTS]; /* brew, radio, haiku */
     uint8_t reserved_foot;
+    uint8_t auto_update; /* 0 manual, 1 daily Wi-Fi OTA auto-update */
 } jazztrix_settings_t;
 
 typedef struct {
@@ -117,6 +118,7 @@ bool jazztrix_metric_on(const jazztrix_settings_t *s, enum jazztrix_metric m);
 const char *jazztrix_nfc_label(void);
 /* 0 automatic, 1 NOTE4 (black and white), 2 NOTE4C (four pigments). */
 uint8_t jazztrix_paper_mode(void);
+bool jazztrix_auto_update(void);
 int jazztrix_radio_count(void);
 const char *jazztrix_radio_name(int i);
 const char *jazztrix_radio_url(int i);

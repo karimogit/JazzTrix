@@ -491,12 +491,25 @@
     <div id="stations"></div>
     <button type="button" class="ghost" id="addStation" data-i18n="addStation">Add a station</button>
   </section>
+
+  <section>
+    <div class="head"><h2 data-i18n="firmwareTitle">Firmware</h2><button type="button" class="help" data-i18n-aria="helpLabel" aria-expanded="false" aria-controls="help-firmware" aria-label="Help">?</button></div>
+    <p class="helptext" id="help-firmware" hidden data-i18n="helpFirmware">Check GitHub Releases for newer JazzTrix firmware over Wi-Fi. When Auto-update is on, the device checks once a day and installs newer releases automatically. Triple-tapping the round button also checks and installs.</p>
+    <p class="hint" data-i18n="firmwareHint">Update JazzTrix over Wi-Fi from GitHub Releases.</p>
+    <p id="otaSummary" class="hint">Running v1.0.2</p>
+    <p id="otaNote" class="note" hidden></p>
+    <label class="line"><b data-i18n="autoUpdate">Auto-update daily</b><span class="switch"><input type="checkbox" id="autoUpdate"><i></i></span></label>
+    <div class="row">
+      <button type="button" class="ghost" id="otaCheckBtn" data-i18n="checkUpdates">Check for updates</button>
+      <button type="button" class="action" id="otaApplyBtn" data-i18n="installUpdate" hidden>Install update</button>
+    </div>
+  </section>
   </div>
 </main>
 <div class="savebar">
   <p id="saveNote" class="note" hidden></p>
   <button type="button" class="action" id="deskBtn" data-i18n="saveChanges">Save changes</button>
-  <p class="ver">v1.0</p>
+  <p class="ver" id="verText">v1.0.2</p>
 </div>
 <script>
 (function () {
@@ -590,7 +603,12 @@ const I18N = {
     typePlace: 'Type a place first.', noPlaces: 'No places found.', placesCount: '%n places.', searchNeeds: 'Search needs internet, or use quick picks or coordinates.',
     searchDeviceOffline: 'Device is offline. Save home Wi‑Fi first, or use quick picks or coordinates.',
     searchOfflineList: 'Offline list only.', invalidCoords: 'Enter valid latitude and longitude.', needManualName: 'Enter a name for the paper.',
-    pickPlace: 'Pick a place.', placeSaved: '%s saved.', savedPaper: 'Saved. The paper will refresh.', saving: 'Saving…'
+    pickPlace: 'Pick a place.', placeSaved: '%s saved.', savedPaper: 'Saved. The paper will refresh.', saving: 'Saving…',
+    firmwareTitle: 'Firmware', firmwareHint: 'Update JazzTrix over Wi-Fi from GitHub Releases.',
+    helpFirmware: 'Check GitHub Releases for newer JazzTrix firmware over Wi-Fi. When Auto-update is on, the device checks once a day and installs newer releases automatically. Triple-tapping the round button also checks and installs.',
+    autoUpdate: 'Auto-update daily', checkUpdates: 'Check for updates', installUpdate: 'Install update',
+    otaChecking: 'Checking GitHub Releases…', otaUpdating: 'Downloading and installing update. Keep power on…',
+    otaAvailable: 'Update available: v%s', otaUpToDate: 'Up to date (v%s)', otaFailed: 'Update failed: %s'
   },
   es: {
     blurb: 'Un panel con radio de jazz, tiempo en directo, un contador de bebidas y un haiku diario. Una experiencia personalizable.',
@@ -1616,8 +1634,10 @@ async function load() {
     document.getElementById('bFrameRadio').checked = !!(frames & 32);
     document.getElementById('bFrameHaiku').checked = !!(frames & 64);
     document.getElementById('haikuPick').dataset.want = d.haiku_pick > 0 && d.haiku_pick <= 30 ? String(d.haiku_pick) : '0';
+    document.getElementById('autoUpdate').checked = !!d.auto_update;
     setStations(d.radios || []);
     paint();
+    refreshOtaStatus();
     status(tr('loaded'), true);
   } catch (e) {
     if (e.status === 401) {
@@ -1929,12 +1949,90 @@ document.getElementById('deskBtn').onclick = async () => {
         (document.getElementById('bCoffee').checked ? 4 : 0) |
         (document.getElementById('bRadio').checked ? 8 : 0) |
         (document.getElementById('bHaiku').checked ? 16 : 0),
+      auto_update: document.getElementById('autoUpdate').checked,
       radios: readStations()
     };
     await api('/api/desk', { method: 'PUT', headers: hdr(), body: JSON.stringify(body) });
     showSave(tr('savedPaper'), true);
   } catch (e) { showSave(e.message, false); }
   finally { btn.disabled = false; }
+};
+let otaPollTimer = null;
+function renderOtaStatus(u) {
+  if (!u) return;
+  const run = u.running || '1.0.2';
+  const verEl = document.getElementById('verText');
+  if (verEl) verEl.textContent = 'v' + run;
+  const sum = document.getElementById('otaSummary');
+  if (sum) {
+    sum.textContent = u.latest
+      ? ('Running v' + run + ' · Latest v' + u.latest)
+      : ('Running v' + run);
+  }
+  const note = document.getElementById('otaNote');
+  const applyBtn = document.getElementById('otaApplyBtn');
+  const checkBtn = document.getElementById('otaCheckBtn');
+  const busy = u.state === 'checking' || u.state === 'updating';
+  if (checkBtn) checkBtn.disabled = busy;
+  if (applyBtn) {
+    applyBtn.hidden = !u.available || busy;
+    applyBtn.disabled = busy;
+  }
+  if (note) {
+    let msg = '', cls = 'note';
+    if (u.state === 'checking') {
+      msg = tr('otaChecking');
+    } else if (u.state === 'updating') {
+      msg = tr('otaUpdating');
+    } else if (u.state === 'failed') {
+      msg = tr('otaFailed').replace('%s', u.message || 'error');
+      cls += ' err';
+    } else if (u.available && u.latest) {
+      msg = tr('otaAvailable').replace('%s', u.latest);
+      cls += ' ok';
+    } else if (u.latest) {
+      msg = tr('otaUpToDate').replace('%s', run);
+      cls += ' ok';
+    }
+    note.hidden = !msg;
+    note.textContent = msg;
+    note.className = cls;
+  }
+  if (otaPollTimer) { clearTimeout(otaPollTimer); otaPollTimer = null; }
+  if (busy && token) {
+    otaPollTimer = setTimeout(() => refreshOtaStatus(true), 2500);
+  }
+}
+async function refreshOtaStatus(auto) {
+  if (!token) return;
+  try {
+    const headers = hdr();
+    if (auto) headers['X-JazzTrix-Auto'] = '1';
+    const u = await api('/api/update', { headers });
+    renderOtaStatus(u);
+  } catch (e) {}
+}
+document.getElementById('otaCheckBtn').onclick = async () => {
+  const btn = document.getElementById('otaCheckBtn');
+  btn.disabled = true;
+  renderOtaStatus({ state: 'checking', running: (document.getElementById('verText')?.textContent || 'v1.0.2').replace(/^v/, '') });
+  try {
+    const u = await api('/api/update', { method: 'POST', headers: hdr(), body: JSON.stringify({ check: true }) });
+    renderOtaStatus(u);
+  } catch (e) {
+    renderOtaStatus({ state: 'failed', message: e.message });
+  }
+};
+document.getElementById('otaApplyBtn').onclick = async () => {
+  const btn = document.getElementById('otaApplyBtn');
+  btn.disabled = true;
+  renderOtaStatus({ state: 'updating', running: (document.getElementById('verText')?.textContent || 'v1.0.2').replace(/^v/, '') });
+  try {
+    const u = await api('/api/update', { method: 'POST', headers: hdr(), body: JSON.stringify({ apply: true }) });
+    renderOtaStatus(u);
+  } catch (e) {
+    renderOtaStatus({ state: 'failed', message: e.message });
+  }
 };
 async function pushLocale() {
   const locale = document.getElementById('language').value || 'en';

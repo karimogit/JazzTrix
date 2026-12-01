@@ -31,7 +31,7 @@ The home network name and password are stored only in the device’s `home_nvs` 
 | Round button, 1 tap | Radio on / off |
 | Round button, hold (~2 s) | Open setup (hold again ~2 s to close while the window is open) |
 | Round button, 2 quick taps | Open setup |
-| Round button, 3 quick taps | Refresh the screen only |
+| Round button, 3 quick taps | Check GitHub Releases and install newer firmware over Wi-Fi |
 | Side Up / Down, short | Volume |
 | Side Up / Down, hold (~2 s) | Next / previous station |
 | Side Up and Down together, hold (~2 s) | Restart the device |
@@ -39,7 +39,7 @@ The home network name and password are stored only in the device’s `home_nvs` 
 
 Hold the back of your phone on the JazzTrix until it responds. Each tap adds one to the brew box (for example **Coffee** on the paper). The setup page only changes the words on that tile; it does not change the count.
 
-The paper redraws on its own at most every four hours, and not between 00:00 and 06:00 local time. Coffee, radio, setup, and a triple-tap still refresh.
+The paper redraws on its own at most every four hours, and not between 00:00 and 06:00 local time. Coffee, radio, and setup still refresh.
 
 ## Features
 
@@ -54,11 +54,30 @@ Setup stores these choices on the device:
 - **Blocks:** temperature, forecast, brew counter, and radio. Each can be turned off. The forecast is a graph, with every hour in the window labeled along the bottom. The left side shows at most four temperatures, stepped so they stay apart. Bars are the other choice. It can show 3, 6, 9, or 12 hours ahead.
 - **Borders:** on or off around the forecast, the temperature, the sky line (the icon and the condition), the weather tiles, the brew count, the radio, and the haiku. Tiles, brew, radio, and the haiku start with a border. The forecast, the temperature, and the sky line start without one.
 - **Bottom row:** the brew count, the radio, and a haiku. Each one can be turned off, and the row can be reordered. The boxes that stay on share the width, so one box fills the row and three keep the usual narrow brew, wider radio, and widest haiku. There are 30. By default the paper shows a new one each local day and keeps it until the next day. The Haiku section can pin one instead. The box is titled Haiku. Each poem is two lines, at most 22 characters, so it stays in English and inside the box. The radio title stays Radio. Its line reads the station name with ON or OFF. A long title or line is cut off at the box.
-- **Language:** English, Spanish, Chinese, German, French, Italian, Portuguese, Dutch, and Polish. The page and the paper follow it as soon as you change it. The pairing page is titled Setup, and the page is titled Settings once the phone is paired. The page shows v1.0 at the bottom. The paper shows v1.0 in the pairing bar, next to the word Setup. The version is not on the dashboard.
+- **Language:** English, Spanish, Chinese, German, French, Italian, Portuguese, Dutch, and Polish. The page and the paper follow it as soon as you change it. The pairing page is titled Setup, and the page is titled Settings once the phone is paired. The page shows the running version at the bottom, and the paper shows it in the pairing bar next to the word Setup. The version is not on the dashboard.
 - **Themes:** Classic, Sunset, Ocean, Marquee, Chorus, Brass, Spotlight, or custom pigments. NOTE4C has four pigments: black, paper, yellow, and red. NOTE4 is black and white; yellow and red are drawn as black. The device recognizes which paper it has. The setup page can force NOTE4 or NOTE4C if that guess is wrong.
 - **Dark mode:** swaps paper and black.
 - **Radio stations:** from an M3U or PLS list, or from URLs.
 - **Brew counter:** a running total on the paper. Tap your phone on the desk to add one. The title is your choice, such as Coffee or Tea, in the Brew section of setup.
+- **Wi-Fi firmware updates (OTA):** checks GitHub Releases for a newer `JazzTrix.bin`, paints an updating status card on the e-paper display, flashes the inactive OTA partition, and restarts automatically. Can be triggered from Settings (**Firmware** section), automatically once a day (**Auto-update daily**), or via **3 quick taps** on the round button.
+
+## Updates
+
+### Wi-Fi OTA (Recommended)
+
+Once JazzTrix is connected to home Wi-Fi, updates install directly from GitHub Releases (`JazzTrix.bin`):
+
+- **Web settings:** Open the paired Settings page, scroll to **Firmware**, click **Check for updates**, then **Install update**.
+- **Daily auto-update:** Enable **Auto-update daily** in **Firmware** and click **Save changes**. The device checks once every 24 hours and installs newer releases automatically.
+- **Hardware gesture:** Triple-tap the round button. The device plays a confirmation chime, checks GitHub Releases, and installs if a newer version is available.
+
+### USB Fallback Flashing
+
+To flash over USB-C, flash only the application image at `0x20000` (leaving the bootloader and partition table intact):
+
+```sh
+esptool --chip esp32s3 --baud 460800 write-flash 0x20000 firmware/build/JazzTrix.bin
+```
 
 ## Build
 
@@ -71,10 +90,10 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
-The application image is `firmware/build/JazzTrix.bin`. Flash that file at `0x20000` only. Leave the bootloader and the partition table on the device as they are.
+The application image is `firmware/build/JazzTrix.bin` (must fit in the `0x3f0000` OTA app partition).
 
 ## License
 
-Version 1.0.
+Version 1.0.2.
 
 MIT. See [LICENSE](LICENSE). Font notices for the type shipped in the firmware are in `licenses/`.

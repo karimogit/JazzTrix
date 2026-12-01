@@ -11,6 +11,7 @@
 #include "home_power.h"
 #include "home_store.h"
 #include "home_wake.h"
+#include "home_ota.h"
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include "esp_random.h"
@@ -164,19 +165,6 @@ static int64_t round_tap_at;
 static int64_t panel_retry_at;
 static void action(int key);
 
-/* Three or more quick taps on the round button: redraw only, no radio toggle and no download. */
-static void desk_screen_only(void)
-{
-    home_lock();
-    if (!home_runtime.maintenance) {
-        home_runtime.dirty = true;
-        home_runtime.force_show = true;
-        home_runtime.request_id++;
-    }
-    home_unlock();
-    ESP_LOGI(TAG, "Round button multi-tap: screen refresh");
-}
-
 static void round_tap_commit(int count)
 {
     if (count <= 0)
@@ -185,8 +173,11 @@ static void round_tap_commit(int count)
         action(4);
     else if (count == 2)
         home_begin_pairing();
-    else
-        desk_screen_only();
+    else {
+        home_radio_click();
+        home_ota_update_now();
+        ESP_LOGI(TAG, "Round button triple-tap: OTA update check");
+    }
 }
 /* Held presses. The round button after about two seconds opens setup, and the same hold closes
  * it while the window is open. Up or Down after about two seconds changes station. */
@@ -592,6 +583,7 @@ void home_loop_step(void)
     *c = home_runtime.config;
     *d = home_runtime.data;
     bool dirty = home_runtime.dirty, setup = home_runtime.setup;
+    bool ota_screen = home_runtime.ota_screen;
     bool force = home_runtime.force_show;
     bool leaving_setup = loop_drew_setup && !setup; /* the first real picture after the card */
     int screen = home_runtime.pending_screen;
@@ -752,8 +744,10 @@ void home_loop_step(void)
      * the screen is drawn once, when the card goes away. */
     /* A weather tick must not flash the paper in the middle of a song. Coffee and the
      * round button set force_show, and those still redraw. */
-    bool hold_paper = home_desk_jazz() && !force && loop_have_hash && !setup && !info_open;
-    if (!setup && !info_open && dirty && !force && !manual_request && loop_have_hash && valid) {
+    bool hold_paper =
+        home_desk_jazz() && !force && loop_have_hash && !setup && !info_open && !ota_screen;
+    if (!setup && !info_open && !ota_screen && dirty && !force && !manual_request &&
+        loop_have_hash && valid) {
         if (home_desk_night_quiet(&local) || !home_desk_periodic_due(mono)) {
             dirty = false;
             home_lock();
@@ -762,8 +756,8 @@ void home_loop_step(void)
         }
     }
     if (phase != 3 && dirty && !hold_paper && !(info_open && loop_drew_info) &&
-        (force || mono >= panel_retry_at) &&
-        (!quiet || setup || leaving_setup || manual_request || mono < manual ||
+        (force || ota_screen || mono >= panel_retry_at) &&
+        (!quiet || setup || ota_screen || leaving_setup || manual_request || mono < manual ||
          !home_runtime.frame_valid)) {
         char ssid[33], pass[17], code[7], address[48];
         home_lock();
@@ -788,7 +782,10 @@ void home_loop_step(void)
         }
         if (cycle)
             c->style[screen] = (uint8_t)home_style_for(c, screen, cycle_showing[screen]);
-        if (setup)
+        if (ota_screen)
+            home_render_status("Updating firmware", "Downloading update over Wi-Fi. Keep power on.",
+                               home_language(c->locale), work);
+        else if (setup)
             home_render_setup(ssid, pass, code, address, home_language(c->locale), work);
         else {
             int batt = -1;
@@ -831,6 +828,8 @@ void home_loop_step(void)
         if (loop_have_hash && !memcmp(hash, loop_last_hash, 32) && !force) {
             home_lock();
             home_runtime.phase = 0;
+            if (ota_screen)
+                home_runtime.ota_screen_drawn = true;
             if (home_runtime.request_id == request_id)
                 home_runtime.pending_screen = -1;
             if (home_runtime.manual_id == manual_id)
@@ -854,7 +853,9 @@ void home_loop_step(void)
             memcpy(loop_last_hash, hash, 32);
             loop_have_hash = true;
             home_runtime.frame_valid = true;
-            if (!setup && !info_open)
+            if (ota_screen)
+                home_runtime.ota_screen_drawn = true;
+            if (!setup && !info_open && !ota_screen)
                 home_desk_painted(mono);
             if (home_runtime.displayed_screen != (setup ? -1 : screen))
                 home_runtime.last_switch = esp_timer_get_time();
@@ -979,6 +980,7 @@ void app_main(void)
     home_runtime.request_id++;
     ESP_ERROR_CHECK(home_panel_init());
     jazztrix_settings_init();
+    home_ota_init();
     home_desk_init();
 #ifdef HOME_TESTCARD
     /* Measurement build (-DHOME_TESTCARD=1): show the test cards and stop

@@ -12,4 +12,8 @@ const char *home_jazz_station_label(void);
 void home_jazz_volume_step(int delta);
 /* A short tick. While jazz is playing it is mixed in; otherwise the speaker plays it alone. */
 void home_jazz_click(void);
+void home_radio_click(void);
+/* Stop radio streams and chimes so OTA can quiesce audio cleanly. */
+void home_radio_stop_all(void);
+bool home_radio_busy(void);
 #endif

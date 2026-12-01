@@ -17,6 +17,7 @@ typedef struct {
     home_secrets_t secrets;
     home_battery_t battery;
     bool online, time_valid, setup, frame_valid, dirty, wifi_pending, maintenance, source_active;
+    bool ota_screen, ota_screen_drawn;
     /* A press on the device is answered on the device: the next picture goes to the panel even
      * when it comes out identical, so a deliberate refresh is never silent. */
     bool force_show;
